@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#65e4f3"/><stop offset="1" stop-color="#829bff"/></linearGradient></defs><rect width="128" height="128" rx="30" fill="#101722"/><rect x="8" y="8" width="112" height="112" rx="26" fill="url(#g)"/><text x="64" y="91" text-anchor="middle" font-family="Arial,sans-serif" font-size="88" font-weight="800" fill="#08111d">3</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#111d30"/><stop offset="1" stop-color="#070b13"/></linearGradient>
+ <linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#66e8f4"/><stop offset="1" stop-color="#5d8cff"/></linearGradient>
+ <linearGradient id="v" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c2a0ff"/><stop offset="1" stop-color="#6e7dff"/></linearGradient>
+ <linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#70f0c5"/><stop offset="1" stop-color="#39a9dc"/></linearGradient>
+ <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="13" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<circle cx="256" cy="256" r="178" fill="none" stroke="#263b55" stroke-width="3"/>
+<path d="M256 111 381 329H131Z" fill="none" stroke="#49617c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M256 111 256 256M131 329 256 256 381 329" fill="none" stroke="#344d69" stroke-width="7" stroke-linecap="round"/>
+<circle cx="256" cy="111" r="48" fill="url(#c)" filter="url(#glow)"/>
+<circle cx="131" cy="329" r="48" fill="url(#v)" filter="url(#glow)"/>
+<circle cx="381" cy="329" r="48" fill="url(#t)" filter="url(#glow)"/>
+<circle cx="256" cy="256" r="43" fill="#0b1421" stroke="#d9f8ff" stroke-width="5"/>
+<circle cx="256" cy="256" r="17" fill="#e9fbff"/>
+</svg>
