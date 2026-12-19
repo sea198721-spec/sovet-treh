@@ -9,36 +9,55 @@ function send(res, status, data) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Vary": "Origin" });
   res.end(JSON.stringify(data));
 }
+async function providerJson(response, provider) {
+  let data;
+  try { data = await response.json(); } catch { data = {}; }
+  if (!response.ok) {
+    const e = data?.error || {};
+    const code = String(e.code || e.type || e.status || "unknown").replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 80);
+    const message = String(e.message || "").replace(/(?:sk|AIza|gsk)_?[A-Za-z0-9_-]{12,}/g, "[redacted]").replace(/\s+/g, " ").slice(0, 180);
+    const error = new Error(provider + " API HTTP " + response.status + " [" + code + "]" + (message ? ": " + message : ""));
+    error.status = response.status;
+    error.code = code;
+    throw error;
+  }
+  return data;
+}
 async function openai(user) {
   if (!process.env.OPENAI_API_KEY) throw new Error("OpenAI key is not configured");
   const r = await fetch("https://api.openai.com/v1/responses", { method:"POST", signal:AbortSignal.timeout(60000), headers:{Authorization:"Bearer "+process.env.OPENAI_API_KEY,"Content-Type":"application/json"}, body:JSON.stringify({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:SYSTEM,input:user,max_output_tokens:900}) });
-  const d = await r.json(); if(!r.ok) throw new Error("OpenAI request failed ("+r.status+")");
+  const d = await providerJson(r, "OpenAI");
   return d.output?.flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\n")||"";
 }
 async function gemini(user) {
   if (!process.env.GEMINI_API_KEY) throw new Error("Gemini key is not configured");
   const model=process.env.GEMINI_MODEL||"gemini-2.5-flash";
   const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{method:"POST",signal:AbortSignal.timeout(60000),headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:SYSTEM}]},contents:[{role:"user",parts:[{text:user}]}],generationConfig:{maxOutputTokens:900}})});
-  const d=await r.json();if(!r.ok)throw new Error("Gemini request failed ("+r.status+")");
+  const d=await providerJson(r, "Gemini");
   return d.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("\n")||"";
 }
 async function groq(user) {
   if (!process.env.GROQ_API_KEY) throw new Error("Groq key is not configured");
   const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal:AbortSignal.timeout(60000),headers:{Authorization:"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:process.env.GROQ_MODEL||"openai/gpt-oss-120b",messages:[{role:"system",content:SYSTEM},{role:"user",content:user}],max_tokens:900,temperature:0.4})});
-  const d=await r.json();if(!r.ok)throw new Error("Groq request failed ("+r.status+")");
+  const d=await providerJson(r, "Groq");
   return d.choices?.[0]?.message?.content||"";
 }
 const providers=[{name:"ChatGPT",call:openai},{name:"Gemini",call:gemini},{name:"Groq · GPT-OSS 120B",call:groq}];
+function safeFailure(error) {
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return "Ошибка: превышено время ожидания API.";
+  const message = String(error?.message || "неизвестная ошибка").replace(/(?:sk|AIza|gsk)_?[A-Za-z0-9_-]{12,}/g, "[redacted]").slice(0, 240);
+  return "Ошибка подключения: " + message;
+}
 async function council(question,mode){
   const rs=await Promise.allSettled(providers.map(p=>p.call(question)));
-  const opinions=rs.map((r,i)=>({name:providers[i].name,text:r.status==="fulfilled"?r.value:"Ответ недоступен. Проверь API-ключ и лимиты провайдера."}));
-  if(rs.every(r=>r.status==="rejected"))throw new Error("Все три API недоступны. Проверь ключи и биллинг в Render.");
+  const opinions=rs.map((r,i)=>({name:providers[i].name,text:r.status==="fulfilled"?r.value:safeFailure(r.reason)}));
+  if(rs.every(r=>r.status==="rejected"))throw new Error("Все три API недоступны. " + rs.map((r,i)=>providers[i].name+": "+safeFailure(r.reason)).join(" | "));
   let critiques=[];
   if(mode==="deep"){
     const pack=opinions.map(o=>"### "+o.name+"\n"+o.text).join("\n\n");
     const prompts=["Критически проверь аргументы других участников: ошибки, слабые места, упущения.\n\n"+pack,"Найди спорные утверждения, пропуски и альтернативы.\n\n"+pack,"Строго проверь логику, допущения, риски и недостающие данные.\n\n"+pack];
     const cr=await Promise.allSettled(providers.map((p,i)=>p.call(prompts[i])));
-    critiques=cr.map((r,i)=>({name:providers[i].name+" — критика",text:r.status==="fulfilled"?r.value:"Критика недоступна."}));
+    critiques=cr.map((r,i)=>({name:providers[i].name+" — критика",text:r.status==="fulfilled"?r.value:safeFailure(r.reason)}));
   }
   const prompt="Ты арбитр. Дай нейтральный итог на русском: совпадения, разногласия, сильные аргументы и почему, неизвестное, риски и следующие шаги. Не считай голоса, не добавляй неподтверждённые факты.\n\nВОПРОС:\n"+question+"\n\nОТВЕТЫ:\n"+opinions.map(o=>"### "+o.name+"\n"+o.text).join("\n\n")+"\n\nКРИТИКА:\n"+critiques.map(o=>"### "+o.name+"\n"+o.text).join("\n\n");
   let verdict="Автоматический синтез недоступен. Сравни ответы и критику выше.";
