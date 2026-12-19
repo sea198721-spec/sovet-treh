@@ -41,6 +41,7 @@ function renderHistory() {
   }));
 }
 function renderResult(data) {
+  currentData = data;
   results.hidden = false;
   $("#opinions").innerHTML = (data.opinions || []).map(opinion =>
     '<article class="opinion panel"><div class="card-head"><div><div class="tag">НЕЗАВИСИМОЕ МНЕНИЕ</div><h3>' + escapeHTML(opinion.name) +
@@ -90,7 +91,8 @@ results.addEventListener("click", event => {
   if (type === "verdict") text = "Общий вывод\n\n" + currentData.verdict;
   copyText(text, button);
 });
-\n$("#startBtn").addEventListener("click", async () => {
+
+$("#startBtn").addEventListener("click", async () => {
   if (busy) return;
   const text = question.value.trim();
   if (text.length < 8) { showStatus("Добавь более подробный вопрос — хотя бы 8 символов.", true); return; }
