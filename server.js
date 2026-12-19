@@ -37,9 +37,28 @@ async function gemini(user) {
 }
 async function groq(user) {
   if (!process.env.GROQ_API_KEY) throw new Error("Groq key is not configured");
-  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: "Bearer " + process.env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model: process.env.GROQ_MODEL || "openai/gpt-oss-120b", messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], max_tokens: 1200, temperature: 0.4 }) });
-  const d = await providerJson(r, "Groq");
-  return requireText(d.choices?.[0]?.message?.content, "Groq", d.choices?.[0]?.finish_reason || "no text");
+  const primary = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
+  const models = [...new Set([primary, "openai/gpt-oss-20b"])];
+  let lastError;
+  for (const model of models) {
+    try {
+      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: "Bearer " + process.env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], max_tokens: 1200, temperature: 0.4 }) });
+      const d = await providerJson(r, "Groq");
+      return requireText(d.choices?.[0]?.message?.content, "Groq", d.choices?.[0]?.finish_reason || "no text");
+    } catch (error) {
+      lastError = error;
+      // Retry transient provider overload once before switching to the smaller production model.
+      if (error?.status === 429 || (error?.status >= 500 && error?.status <= 599) || error?.name === "TimeoutError" || error?.name === "AbortError") {
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        try {
+          const retry = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: "Bearer " + process.env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], max_tokens: 1200, temperature: 0.4 }) });
+          const data = await providerJson(retry, "Groq");
+          return requireText(data.choices?.[0]?.message?.content, "Groq", data.choices?.[0]?.finish_reason || "no text");
+        } catch (retryError) { lastError = retryError; }
+      }
+    }
+  }
+  throw lastError || new Error("Groq API unavailable");
 }
 async function openrouter(user) {
   if (!process.env.OPENROUTER_API_KEY) throw new Error("OpenRouter key is not configured");
