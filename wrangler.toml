@@ -1,0 +1,14 @@
+name = "sovet-treh-api"
+main = "worker.js"
+compatibility_date = "2026-12-19"
+
+[vars]
+# Set model IDs in Cloudflare Worker Variables.
+# OPENAI_MODEL = "..."
+# GEMINI_MODEL = "..."
+# ANTHROPIC_MODEL = "..."
+
+# Add API keys as encrypted Secrets, never as vars or committed files:
+# wrangler secret put OPENAI_API_KEY
+# wrangler secret put GEMINI_API_KEY
+# wrangler secret put ANTHROPIC_API_KEY
