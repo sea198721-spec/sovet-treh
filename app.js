@@ -1,6 +1,6 @@
 const $ = selector => document.querySelector(selector);
 const API_BASE = "https://sovet-treh-api.onrender.com";
-let mode = "quick", busy = false;
+let mode = "quick", busy = false, currentData = null;
 const question = $("#question"), statusBox = $("#status"), results = $("#results");
 question.addEventListener("input", () => $("#charCount").textContent = question.value.length + " / 6000");
 document.querySelectorAll(".mode").forEach(button => button.addEventListener("click", () => {
@@ -43,20 +43,54 @@ function renderHistory() {
 function renderResult(data) {
   results.hidden = false;
   $("#opinions").innerHTML = (data.opinions || []).map(opinion =>
-    '<article class="opinion panel"><div class="tag">НЕЗАВИСИМОЕ МНЕНИЕ</div><h3>' + escapeHTML(opinion.name) +
-    '</h3><p>' + renderText(opinion.text) + "</p></article>"
+    '<article class="opinion panel"><div class="card-head"><div><div class="tag">НЕЗАВИСИМОЕ МНЕНИЕ</div><h3>' + escapeHTML(opinion.name) +
+    '</h3></div><button class="copy-btn" type="button" data-copy-type="opinion" data-copy-index="' + (data.opinions || []).indexOf(opinion) + '">Копировать</button></div><p>' + renderText(opinion.text) + "</p></article>"
   ).join("");
   const critiqueBlock = $("#critiqueBlock");
   critiqueBlock.hidden = !(data.critiques && data.critiques.length);
   $("#critiques").innerHTML = (data.critiques || []).map(critique =>
-    '<article class="critique panel"><div class="tag">' + escapeHTML(critique.name) + "</div><p>" + renderText(critique.text) + "</p></article>"
+    '<article class="critique panel"><div class="card-head"><div class="tag">' + escapeHTML(critique.name) + '</div><button class="copy-btn" type="button" data-copy-type="critique" data-copy-index="' + (data.critiques || []).indexOf(critique) + '">Копировать</button></div><p>' + renderText(critique.text) + "</p></article>"
   ).join("");
-  $("#verdict").innerHTML = "<h2>Общий вывод</h2><p>" + renderText(data.verdict || "Вывод не получен.") + "</p>";
+  $("#verdict").innerHTML = '<div class="card-head"><h2>Общий вывод</h2><button class="copy-btn" type="button" data-copy-type="verdict">Копировать</button></div><p>' + renderText(data.verdict || "Вывод не получен.") + "</p>";
   if (data.partialFailures?.length) {
     showStatus("Не ответили: " + data.partialFailures.join(", ") + ". Остальные ответы сохранены.", true);
   }
 }
-$("#startBtn").addEventListener("click", async () => {
+async function copyText(text, button) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      const ok = document.execCommand("copy");
+      field.remove();
+      if (!ok) throw new Error("copy failed");
+    }
+    const previous = button.textContent;
+    button.textContent = "Скопировано ✓";
+    button.classList.add("copied");
+    setTimeout(() => { button.textContent = previous; button.classList.remove("copied"); }, 1600);
+  } catch {
+    showStatus("Не удалось скопировать автоматически. Выдели текст и скопируй вручную.", true);
+  }
+}
+results.addEventListener("click", event => {
+  const button = event.target.closest("[data-copy-type]");
+  if (!button || !currentData) return;
+  const type = button.dataset.copyType;
+  const index = Number(button.dataset.copyIndex);
+  let text = "";
+  if (type === "opinion") text = currentData.opinions?.[index]?.name + "\\n\\n" + currentData.opinions?.[index]?.text;
+  if (type === "critique") text = currentData.critiques?.[index]?.name + "\\n\\n" + currentData.critiques?.[index]?.text;
+  if (type === "verdict") text = "Общий вывод\\n\\n" + currentData.verdict;
+  copyText(text, button);
+});
+\n$("#startBtn").addEventListener("click", async () => {
   if (busy) return;
   const text = question.value.trim();
   if (text.length < 8) { showStatus("Добавь более подробный вопрос — хотя бы 8 символов.", true); return; }
@@ -83,6 +117,14 @@ $("#startBtn").addEventListener("click", async () => {
 });
 function openHistory() { $("#historyDrawer").hidden = false; $("#backdrop").hidden = false; renderHistory(); }
 function closeHistory() { $("#historyDrawer").hidden = true; $("#backdrop").hidden = true; }
+$("#copyAllBtn").addEventListener("click", event => {
+  if (!currentData) return;
+  const parts = [];
+  (currentData.opinions || []).forEach(x => parts.push(x.name + "\\n\\n" + x.text));
+  (currentData.critiques || []).forEach(x => parts.push(x.name + "\\n\\n" + x.text));
+  parts.push("ОБЩИЙ ВЫВОД\\n\\n" + (currentData.verdict || ""));
+  copyText(parts.join("\\n\\n--------------------\\n\\n"), event.currentTarget);
+});
 $("#historyToggle").addEventListener("click", openHistory);
 $("#closeHistory").addEventListener("click", closeHistory);
 $("#backdrop").addEventListener("click", closeHistory);
