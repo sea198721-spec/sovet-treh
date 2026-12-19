@@ -85,9 +85,9 @@ results.addEventListener("click", event => {
   const type = button.dataset.copyType;
   const index = Number(button.dataset.copyIndex);
   let text = "";
-  if (type === "opinion") text = currentData.opinions?.[index]?.name + "\\n\\n" + currentData.opinions?.[index]?.text;
-  if (type === "critique") text = currentData.critiques?.[index]?.name + "\\n\\n" + currentData.critiques?.[index]?.text;
-  if (type === "verdict") text = "Общий вывод\\n\\n" + currentData.verdict;
+  if (type === "opinion") text = currentData.opinions?.[index]?.name + "\n\n" + currentData.opinions?.[index]?.text;
+  if (type === "critique") text = currentData.critiques?.[index]?.name + "\n\n" + currentData.critiques?.[index]?.text;
+  if (type === "verdict") text = "Общий вывод\n\n" + currentData.verdict;
   copyText(text, button);
 });
 \n$("#startBtn").addEventListener("click", async () => {
@@ -120,10 +120,10 @@ function closeHistory() { $("#historyDrawer").hidden = true; $("#backdrop").hidd
 $("#copyAllBtn").addEventListener("click", event => {
   if (!currentData) return;
   const parts = [];
-  (currentData.opinions || []).forEach(x => parts.push(x.name + "\\n\\n" + x.text));
-  (currentData.critiques || []).forEach(x => parts.push(x.name + "\\n\\n" + x.text));
-  parts.push("ОБЩИЙ ВЫВОД\\n\\n" + (currentData.verdict || ""));
-  copyText(parts.join("\\n\\n--------------------\\n\\n"), event.currentTarget);
+  (currentData.opinions || []).forEach(x => parts.push(x.name + "\n\n" + x.text));
+  (currentData.critiques || []).forEach(x => parts.push(x.name + "\n\n" + x.text));
+  parts.push("ОБЩИЙ ВЫВОД\n\n" + (currentData.verdict || ""));
+  copyText(parts.join("\n\n--------------------\n\n"), event.currentTarget);
 });
 $("#historyToggle").addEventListener("click", openHistory);
 $("#closeHistory").addEventListener("click", closeHistory);
