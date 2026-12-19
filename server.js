@@ -3,7 +3,7 @@ const PORT = process.env.PORT || 10000;
 const ORIGIN = process.env.APP_ORIGIN || "https://sovet-treh.onrender.com";
 const LIMIT_PER_DAY = Number(process.env.DAILY_LIMIT_PER_IP || 12);
 const hits = new Map();
-const SYSTEM = "Ты участник аналитического совета из трёх независимых ИИ. Отвечай по-русски. Отделяй факты от предположений, не выдумывай источники. Указывай неизвестное и риски. Будь конкретен и краток.";
+const SYSTEM = "Ты участник аналитического совета из трёх независимых ИИ. Отвечай по-русски. Не выдумывай факты, цифры, исследования, ссылки и мнения. Если источник не можешь назвать и проверить, не приписывай ему конкретный вывод. Чётко разделяй данные из вопроса, предположения и выводы. Указывай неизвестное, альтернативные объяснения и риски. Будь конкретен.";
 
 function requireText(text, provider, details = "") {
   const value = typeof text === "string" ? text.trim() : "";
@@ -31,19 +31,19 @@ async function providerJson(response, provider) {
 async function gemini(user) {
   if (!process.env.GEMINI_API_KEY) throw new Error("Gemini key is not configured");
   const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), { method: "POST", signal: AbortSignal.timeout(60000), headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: "user", parts: [{ text: user }] }], generationConfig: { maxOutputTokens: 900 } }) });
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), { method: "POST", signal: AbortSignal.timeout(60000), headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: "user", parts: [{ text: user }] }], generationConfig: { maxOutputTokens: 1200 } }) });
   const d = await providerJson(r, "Gemini");
   return requireText(d.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n"), "Gemini", d.promptFeedback?.blockReason || d.candidates?.[0]?.finishReason || "no text");
 }
 async function groq(user) {
   if (!process.env.GROQ_API_KEY) throw new Error("Groq key is not configured");
-  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: "Bearer " + process.env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model: process.env.GROQ_MODEL || "openai/gpt-oss-120b", messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], max_tokens: 900, temperature: 0.4 }) });
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: "Bearer " + process.env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model: process.env.GROQ_MODEL || "openai/gpt-oss-120b", messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], max_tokens: 1200, temperature: 0.4 }) });
   const d = await providerJson(r, "Groq");
   return requireText(d.choices?.[0]?.message?.content, "Groq", d.choices?.[0]?.finish_reason || "no text");
 }
 async function openrouter(user) {
   if (!process.env.OPENROUTER_API_KEY) throw new Error("OpenRouter key is not configured");
-  const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: "Bearer " + process.env.OPENROUTER_API_KEY, "Content-Type": "application/json", "HTTP-Referer": ORIGIN, "X-Title": "Sovet Trekh" }, body: JSON.stringify({ model: process.env.OPENROUTER_MODEL || "openrouter/free", messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], max_tokens: 900, temperature: 0.4 }) });
+  const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: "Bearer " + process.env.OPENROUTER_API_KEY, "Content-Type": "application/json", "HTTP-Referer": ORIGIN, "X-Title": "Sovet Trekh" }, body: JSON.stringify({ model: process.env.OPENROUTER_MODEL || "openrouter/free", messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], max_tokens: 1200, temperature: 0.4 }) });
   const d = await providerJson(r, "OpenRouter");
   const choice = d.choices?.[0];
   const message = choice?.message || {};
@@ -61,17 +61,24 @@ function safeFailure(error) {
   return "Ошибка подключения: " + message;
 }
 async function council(question, mode) {
-  const rs = await Promise.allSettled(providers.map(p => p.call(question)));
+  const firstPrompt = "РАУНД 1 — НЕЗАВИСИМАЯ ПОЗИЦИЯ. Пока не спорь с другими моделями: ты их ответов ещё не видел.\\n" +
+    "Ответь строго по структуре: 1) собственная позиция и краткий вывод; 2) какие факты прямо даны в вопросе; 3) какие допущения нужны для вывода; 4) сильнейший аргумент против твоей позиции; 5) какие данные способны изменить твою позицию.\\n" +
+    "Не придумывай статистику или исследования. Если данных недостаточно, прямо скажи это.\\n\\nВОПРОС:\\n" + question;
+  const rs = await Promise.allSettled(providers.map(p => p.call(firstPrompt)));
   const opinions = rs.map((r, i) => ({ name: providers[i].name, text: r.status === "fulfilled" ? r.value : safeFailure(r.reason) }));
   if (rs.every(r => r.status === "rejected")) throw new Error("Все три API недоступны. " + rs.map((r, i) => providers[i].name + ": " + safeFailure(r.reason)).join(" | "));
   let critiques = [];
   if (mode === "deep") {
-    const pack = opinions.map(o => "### " + o.name + "\n" + o.text).join("\n\n");
-    const prompts = ["Критически проверь аргументы других участников: ошибки, слабые места, упущения.\n\n" + pack, "Найди спорные утверждения, пропуски и альтернативы.\n\n" + pack, "Строго проверь логику, допущения, риски и недостающие данные.\n\n" + pack];
-    const cr = await Promise.allSettled(providers.map((p, i) => p.call(prompts[i])));
-    critiques = cr.map((r, i) => ({ name: providers[i].name + " — критика", text: r.status === "fulfilled" ? r.value : safeFailure(r.reason) }));
+    const pack = opinions.map(o => "### " + o.name + "\\n" + o.text).join("\\n\\n");
+    const critiquePrompt = "РАУНД 2 — ВЗАИМНАЯ ПРОВЕРКА. Ниже реальные ответы всех участников. Критикуй именно написанное, не приписывай коллегам отсутствующие тезисы. Для каждого из двух других участников укажи: точную мысль/тезис, в чём слабость, что нужно доказать или какие данные отсутствуют. Затем приведи контраргумент. Не соглашайся автоматически. Не выдумывай источники и статистику. Если не находишь ошибки — признай силу аргумента.\\n\\nВОПРОС:\\n" + question + "\\n\\nОТВЕТЫ УЧАСТНИКОВ:\\n" + pack;
+    const cr = await Promise.allSettled(providers.map(p => p.call(critiquePrompt)));
+    critiques = cr.map((r, i) => ({ name: providers[i].name + " — взаимная критика", text: r.status === "fulfilled" ? r.value : safeFailure(r.reason) }));
+    const critiquePack = critiques.map(o => "### " + o.name + "\\n" + o.text).join("\\n\\n");
+    const revisionPrompt = "РАУНД 3 — ПЕРЕСМОТР ПОЗИЦИИ. Прочитай исходную позицию каждого участника и всю взаимную критику. Для каждого участника дай: 1) что он убедительно защитил; 2) какой конкретный довод коллеги заставляет уточнить или изменить позицию; 3) итоговую позицию после критики. Если менять мнение не нужно, объясни почему. Не изображай изменение позиции ради формальности. Отметь неподтверждённые факты и непроверяемые ссылки.\\n\\nВОПРОС:\\n" + question + "\\n\\nПЕРВЫЙ РАУНД:\\n" + pack + "\\n\\nВЗАИМНАЯ КРИТИКА:\\n" + critiquePack;
+    const revisions = await Promise.allSettled(providers.map(p => p.call(revisionPrompt)));
+    critiques.push(...revisions.map((r, i) => ({ name: providers[i].name + " — пересмотр позиции", text: r.status === "fulfilled" ? r.value : safeFailure(r.reason) })));
   }
-  const prompt = "Ты арбитр. Дай нейтральный итог на русском: совпадения, разногласия, сильные аргументы и почему, неизвестное, риски и следующие шаги. Не считай голоса, не добавляй неподтверждённые факты.\n\nВОПРОС:\n" + question + "\n\nОТВЕТЫ:\n" + opinions.map(o => "### " + o.name + "\n" + o.text).join("\n\n") + "\n\nКРИТИКА:\n" + critiques.map(o => "### " + o.name + "\n" + o.text).join("\n\n");
+  const prompt = "Ты независимый арбитр. Не голосуй большинством. Сопоставь только реально приведённые аргументы. Выдай: 1) совпадения; 2) ключевые разногласия; 3) сильнейшие и слабейшие аргументы с объяснением; 4) неподтверждённые факты/источники; 5) неизвестные данные; 6) собственный условный вердикт и что могло бы его изменить; 7) практические следующие шаги. Не добавляй статистику или факты, которых нет в материалах. Если данных недостаточно для однозначного вывода — прямо скажи.\\n\\nВОПРОС:\\n" + question + "\\n\\nНЕЗАВИСИМЫЕ ОТВЕТЫ:\\n" + opinions.map(o => "### " + o.name + "\\n" + o.text).join("\\n\\n") + "\\n\\nКРИТИКА И ПЕРЕСМОТР:\\n" + critiques.map(o => "### " + o.name + "\\n" + o.text).join("\\n\\n");
   let verdict = "Автоматический синтез недоступен. Сравни ответы и критику выше.";
   for (const p of [groq, gemini, openrouter]) {
     try { verdict = await p(prompt); break; } catch {}
