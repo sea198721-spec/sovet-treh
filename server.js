@@ -5,6 +5,11 @@ const LIMIT_PER_DAY = Number(process.env.DAILY_LIMIT_PER_IP || 12);
 const hits = new Map();
 const SYSTEM = "Ты участник аналитического совета из трёх независимых ИИ. Отвечай по-русски. Отделяй факты от предположений, не выдумывай источники. Указывай неизвестное и риски. Будь конкретен и краток.";
 
+function requireText(text, provider, details = "") {
+  const value = typeof text === "string" ? text.trim() : "";
+  if (!value) throw new Error(provider + " вернул пустой ответ" + (details ? " (" + details + ")" : ""));
+  return value;
+}
 function send(res, status, data) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Vary": "Origin" });
   res.end(JSON.stringify(data));
@@ -28,19 +33,22 @@ async function gemini(user) {
   const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), { method: "POST", signal: AbortSignal.timeout(60000), headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: "user", parts: [{ text: user }] }], generationConfig: { maxOutputTokens: 900 } }) });
   const d = await providerJson(r, "Gemini");
-  return d.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n") || "";
+  return requireText(d.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n"), "Gemini", d.promptFeedback?.blockReason || d.candidates?.[0]?.finishReason || "no text");
 }
 async function groq(user) {
   if (!process.env.GROQ_API_KEY) throw new Error("Groq key is not configured");
   const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: "Bearer " + process.env.GROQ_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model: process.env.GROQ_MODEL || "openai/gpt-oss-120b", messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], max_tokens: 900, temperature: 0.4 }) });
   const d = await providerJson(r, "Groq");
-  return d.choices?.[0]?.message?.content || "";
+  return requireText(d.choices?.[0]?.message?.content, "Groq", d.choices?.[0]?.finish_reason || "no text");
 }
 async function openrouter(user) {
   if (!process.env.OPENROUTER_API_KEY) throw new Error("OpenRouter key is not configured");
   const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: "Bearer " + process.env.OPENROUTER_API_KEY, "Content-Type": "application/json", "HTTP-Referer": ORIGIN, "X-Title": "Sovet Trekh" }, body: JSON.stringify({ model: process.env.OPENROUTER_MODEL || "openrouter/free", messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }], max_tokens: 900, temperature: 0.4 }) });
   const d = await providerJson(r, "OpenRouter");
-  return d.choices?.[0]?.message?.content || "";
+  const choice = d.choices?.[0];
+  const message = choice?.message || {};
+  const content = typeof message.content === "string" ? message.content : (Array.isArray(message.content) ? message.content.map(part => part.text || "").join("\n") : "");
+  return requireText(content || message.reasoning, "OpenRouter", [choice?.finish_reason, d.model].filter(Boolean).join(", ") || "no text");
 }
 const providers = [
   { name: "Gemini", call: gemini },
