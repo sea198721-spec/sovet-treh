@@ -31,7 +31,7 @@ async function openai(user) {
 }
 async function gemini(user) {
   if (!process.env.GEMINI_API_KEY) throw new Error("Gemini key is not configured");
-  const model=process.env.GEMINI_MODEL||"gemini-2.5-flash";
+  const model=process.env.GEMINI_MODEL||"gemini-3.5-flash-lite";
   const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{method:"POST",signal:AbortSignal.timeout(60000),headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:SYSTEM}]},contents:[{role:"user",parts:[{text:user}]}],generationConfig:{maxOutputTokens:900}})});
   const d=await providerJson(r, "Gemini");
   return d.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("\n")||"";
@@ -61,7 +61,7 @@ async function council(question,mode){
   }
   const prompt="Ты арбитр. Дай нейтральный итог на русском: совпадения, разногласия, сильные аргументы и почему, неизвестное, риски и следующие шаги. Не считай голоса, не добавляй неподтверждённые факты.\n\nВОПРОС:\n"+question+"\n\nОТВЕТЫ:\n"+opinions.map(o=>"### "+o.name+"\n"+o.text).join("\n\n")+"\n\nКРИТИКА:\n"+critiques.map(o=>"### "+o.name+"\n"+o.text).join("\n\n");
   let verdict="Автоматический синтез недоступен. Сравни ответы и критику выше.";
-  try{verdict=await openai(prompt)}catch{}
+  try{verdict=await openai(prompt)}catch{try{verdict=await groq(prompt)}catch{}}
   return {opinions,critiques,verdict,mode,partialFailures:rs.map((r,i)=>r.status==="rejected"?providers[i].name:null).filter(Boolean)};
 }
 http.createServer(async(req,res)=>{
