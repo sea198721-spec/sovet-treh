@@ -7,6 +7,7 @@
   <meta name="description" content="Совет трёх — независимый разбор вопросов тремя ИИ-моделями.">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
   <link rel="stylesheet" href="/styles.css">
   <title>Совет трёх</title>
 </head>
@@ -19,14 +20,12 @@
       </a>
       <button id="historyToggle" class="icon-btn" aria-label="История">◷</button>
     </header>
-
     <main>
       <section class="intro">
         <div class="eyebrow"><span class="pulse"></span> НЕЗАВИСИМАЯ AI-ДИСКУССИЯ</div>
         <h1>Разберём вопрос<br><em>с трёх сторон.</em></h1>
         <p>Gemini, Groq и OpenRouter сначала формируют собственные ответы, затем проверяют аргументы друг друга. Итог — с разногласиями и уровнем уверенности.</p>
       </section>
-
       <section class="composer panel">
         <label for="question">ТВОЙ ВОПРОС</label>
         <textarea id="question" rows="5" maxlength="6000" placeholder="Опиши ситуацию или задай вопрос. Чем больше важных деталей, тем точнее разбор."></textarea>
@@ -40,7 +39,6 @@
         <button id="startBtn" class="primary-btn"><span>Запустить совет</span><span>↗</span></button>
         <p class="hint">Быстрый режим — независимые ответы и синтез. Глубокий — дополнительно взаимная критика. API-ключи должны быть настроены владельцем сервера.</p>
       </section>
-
       <section id="status" class="status" aria-live="polite" hidden></section>
       <section id="results" class="results" hidden>
         <button id="copyAllBtn" class="copy-all-btn" type="button">Копировать весь совет</button>
@@ -54,10 +52,8 @@
         <article id="verdict" class="verdict panel"></article>
       </section>
     </main>
-
     <footer><span>СОВЕТ ТРЁХ · MVP</span><span>Ответы ИИ могут ошибаться. Проверяй важные факты.</span></footer>
   </div>
-
   <aside id="historyDrawer" class="drawer" hidden>
     <div class="drawer-head"><b>История на этом устройстве</b><button id="closeHistory" class="icon-btn">×</button></div>
     <div id="historyItems"></div>
