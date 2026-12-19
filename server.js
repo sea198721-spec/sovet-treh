@@ -1,0 +1,59 @@
+const http = require("node:http");
+const PORT = process.env.PORT || 10000;
+const ORIGIN = process.env.APP_ORIGIN || "https://sovet-treh.onrender.com";
+const LIMIT_PER_DAY = Number(process.env.DAILY_LIMIT_PER_IP || 12);
+const hits = new Map();
+const SYSTEM = "Ты участник аналитического совета из трёх независимых ИИ. Отвечай по-русски. Отделяй факты от предположений, не выдумывай источники. Указывай неизвестное и риски. Будь конкретен и краток.";
+
+function send(res, status, data) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Vary": "Origin" });
+  res.end(JSON.stringify(data));
+}
+async function openai(user) {
+  if (!process.env.OPENAI_API_KEY) throw new Error("OpenAI key is not configured");
+  const r = await fetch("https://api.openai.com/v1/responses", { method:"POST", signal:AbortSignal.timeout(60000), headers:{Authorization:"Bearer "+process.env.OPENAI_API_KEY,"Content-Type":"application/json"}, body:JSON.stringify({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:SYSTEM,input:user,max_output_tokens:900}) });
+  const d = await r.json(); if(!r.ok) throw new Error("OpenAI request failed ("+r.status+")");
+  return d.output?.flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\n")||"";
+}
+async function gemini(user) {
+  if (!process.env.GEMINI_API_KEY) throw new Error("Gemini key is not configured");
+  const model=process.env.GEMINI_MODEL||"gemini-2.5-flash";
+  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{method:"POST",signal:AbortSignal.timeout(60000),headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:SYSTEM}]},contents:[{role:"user",parts:[{text:user}]}],generationConfig:{maxOutputTokens:900}})});
+  const d=await r.json();if(!r.ok)throw new Error("Gemini request failed ("+r.status+")");
+  return d.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("\n")||"";
+}
+async function groq(user) {
+  if (!process.env.GROQ_API_KEY) throw new Error("Groq key is not configured");
+  const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",signal:AbortSignal.timeout(60000),headers:{Authorization:"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:process.env.GROQ_MODEL||"openai/gpt-oss-120b",messages:[{role:"system",content:SYSTEM},{role:"user",content:user}],max_tokens:900,temperature:0.4})});
+  const d=await r.json();if(!r.ok)throw new Error("Groq request failed ("+r.status+")");
+  return d.choices?.[0]?.message?.content||"";
+}
+const providers=[{name:"ChatGPT",call:openai},{name:"Gemini",call:gemini},{name:"Groq · GPT-OSS 120B",call:groq}];
+async function council(question,mode){
+  const rs=await Promise.allSettled(providers.map(p=>p.call(question)));
+  const opinions=rs.map((r,i)=>({name:providers[i].name,text:r.status==="fulfilled"?r.value:"Ответ недоступен. Проверь API-ключ и лимиты провайдера."}));
+  if(rs.every(r=>r.status==="rejected"))throw new Error("Все три API недоступны. Проверь ключи и биллинг в Render.");
+  let critiques=[];
+  if(mode==="deep"){
+    const pack=opinions.map(o=>"### "+o.name+"\n"+o.text).join("\n\n");
+    const prompts=["Критически проверь аргументы других участников: ошибки, слабые места, упущения.\n\n"+pack,"Найди спорные утверждения, пропуски и альтернативы.\n\n"+pack,"Строго проверь логику, допущения, риски и недостающие данные.\n\n"+pack];
+    const cr=await Promise.allSettled(providers.map((p,i)=>p.call(prompts[i])));
+    critiques=cr.map((r,i)=>({name:providers[i].name+" — критика",text:r.status==="fulfilled"?r.value:"Критика недоступна."}));
+  }
+  const prompt="Ты арбитр. Дай нейтральный итог на русском: совпадения, разногласия, сильные аргументы и почему, неизвестное, риски и следующие шаги. Не считай голоса, не добавляй неподтверждённые факты.\n\nВОПРОС:\n"+question+"\n\nОТВЕТЫ:\n"+opinions.map(o=>"### "+o.name+"\n"+o.text).join("\n\n")+"\n\nКРИТИКА:\n"+critiques.map(o=>"### "+o.name+"\n"+o.text).join("\n\n");
+  let verdict="Автоматический синтез недоступен. Сравни ответы и критику выше.";
+  try{verdict=await openai(prompt)}catch{}
+  return {opinions,critiques,verdict,mode,partialFailures:rs.map((r,i)=>r.status==="rejected"?providers[i].name:null).filter(Boolean)};
+}
+http.createServer(async(req,res)=>{
+  const origin=req.headers.origin||"";
+  if(req.method==="OPTIONS"){if(origin!==ORIGIN){res.writeHead(403);return res.end()}res.writeHead(204,{"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type"});return res.end()}
+  if(origin&&origin!==ORIGIN)return send(res,403,{error:"Origin not allowed"});
+  const url=new URL(req.url,"http://localhost");
+  if(req.method==="GET"&&url.pathname==="/health")return send(res,200,{ok:true,configured:{openai:!!process.env.OPENAI_API_KEY,gemini:!!process.env.GEMINI_API_KEY,groq:!!process.env.GROQ_API_KEY}});
+  if(req.method!=="POST"||url.pathname!=="/api/council")return send(res,404,{error:"Not found"});
+  const ip=(req.headers["x-forwarded-for"]||"unknown").split(",")[0].trim(),day=new Date().toISOString().slice(0,10),key=day+":"+ip,count=hits.get(key)||0;
+  if(count>=LIMIT_PER_DAY)return send(res,429,{error:"Достигнут дневной лимит запросов с этого устройства. Попробуй завтра."});
+  let raw="";for await(const chunk of req){raw+=chunk;if(raw.length>20000)return send(res,413,{error:"Запрос слишком большой."})}
+  try{const body=JSON.parse(raw||"{}"),q=String(body.question||"").trim(),mode=body.mode==="deep"?"deep":"quick";if(q.length<8||q.length>6000)return send(res,400,{error:"Вопрос должен содержать от 8 до 6000 символов."});hits.set(key,count+1);return send(res,200,await council(q,mode))}catch(e){return send(res,502,{error:e.message||"Ошибка сервера."})}
+}).listen(PORT,"0.0.0.0",()=>console.log("Sovet Trekh API listening on "+PORT));
