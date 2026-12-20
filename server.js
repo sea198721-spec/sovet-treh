@@ -4,11 +4,11 @@ const ORIGIN = process.env.APP_ORIGIN || "https://sovet-treh.onrender.com";
 const SUPABASE_URL = (process.env.SUPABASE_URL || "https://ibvneppalmfshqparklp.supabase.co").replace(/\/$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const locks = new Set();
-const SYSTEM = "Ты один из трёх участников живой дискуссии: Gemini, Groq или OpenRouter. Пиши по-русски короткими естественными репликами, как в групповом чате, обычно 1–4 предложения. Обращайся к коллегам по имени, отвечай на конкретные аргументы предыдущих реплик, спорь предметно, признавай сильные доводы и исправляй свои ошибки. Не повторяй уже сказанное без причины. Не выдумывай факты, цифры, исследования и ссылки. Разделяй факты, предположения и выводы. Если данных недостаточно — скажи. Не делай финальный общий вывод, пока пользователь явно не попросил или не завершил дискуссию.";
+const SYSTEM = "Ты один из трёх участников живой дискуссии: Gemini, Groq или DeepSeek. Пиши по-русски короткими естественными репликами, как в групповом чате, обычно 1–4 предложения. Обращайся к коллегам по имени, отвечай на конкретные аргументы предыдущих реплик, спорь предметно, признавай сильные доводы и исправляй свои ошибки. Не повторяй уже сказанное без причины. Не выдумывай факты, цифры, исследования и ссылки. Разделяй факты, предположения и выводы. Если данных недостаточно — скажи. Не делай финальный общий вывод, пока пользователь явно не попросил или не завершил дискуссию.";
 const providers = [
   { id: "gemini", name: "Gemini", call: gemini },
   { id: "groq", name: "Groq · GPT-OSS", call: groq },
-  { id: "openrouter", name: "OpenRouter", call: openrouter }
+  { id: "openrouter", name: "DeepSeek", call: deepseek }
 ];
 function send(res, status, data) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-Owner-Token", "Vary": "Origin" });
@@ -99,7 +99,7 @@ http.createServer(async(req,res)=>{
   if(req.method==="OPTIONS"){if(origin&&origin!==ORIGIN){res.writeHead(403);return res.end();}res.writeHead(204,{"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"GET, POST, PATCH, OPTIONS","Access-Control-Allow-Headers":"Content-Type, X-Owner-Token"});return res.end();}
   if(origin&&origin!==ORIGIN)return send(res,403,{error:"Origin not allowed"});
   const url=new URL(req.url,"http://localhost"), parts=url.pathname.split("/").filter(Boolean);
-  if(req.method==="GET"&&url.pathname==="/health")return send(res,200,{ok:true,configured:{gemini:!!process.env.GEMINI_API_KEY,groq:!!process.env.GROQ_API_KEY,openrouter:!!process.env.OPENROUTER_API_KEY,supabase:!!SUPABASE_KEY}});
+  if(req.method==="GET"&&url.pathname==="/health")return send(res,200,{ok:true,configured:{gemini:!!process.env.GEMINI_API_KEY,groq:!!process.env.GROQ_API_KEY,deepseek:!!process.env.DEEPSEEK_API_KEY,supabase:!!SUPABASE_KEY}});
   if(parts[0]==="api"&&parts[1]==="discussions"){
     try{
       const token=owner(req);
