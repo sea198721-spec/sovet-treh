@@ -125,6 +125,16 @@ http.createServer(async(req,res)=>{
         try{const hist=await messages(id);const msg=await stepDiscussion(d,hist);return send(res,200,{message:msg});}
         finally{locks.delete(id);}
       }
+      if(req.method==="POST"&&parts[3]==="pause"){
+        if(d.status==="finished")return send(res,409,{error:"Завершённую дискуссию нельзя поставить на паузу."});
+        const rows=await db("discussions?id=eq."+id,{method:"PATCH",body:{status:"paused",updated_at:new Date().toISOString()}});
+        return send(res,200,{discussion:rows[0]});
+      }
+      if(req.method==="POST"&&parts[3]==="resume"){
+        if(d.status==="finished")return send(res,409,{error:"Дискуссия уже завершена."});
+        const rows=await db("discussions?id=eq."+id,{method:"PATCH",body:{status:"active",updated_at:new Date().toISOString()}});
+        return send(res,200,{discussion:rows[0]});
+      }
       if(req.method==="POST"&&parts[3]==="finish"){
         const rows=await db("discussions?id=eq."+id,{method:"PATCH",body:{status:"finished",finished_at:new Date().toISOString(),updated_at:new Date().toISOString()}});
         return send(res,200,{discussion:rows[0]});
