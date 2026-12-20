@@ -50,10 +50,27 @@ async function groq(prompt) {
   } catch(e){last=e;}
   throw last||new Error("Groq API unavailable");
 }
-async function openrouter(prompt) {
-  if (!process.env.OPENROUTER_API_KEY) throw new Error("OpenRouter key is not configured");
-  const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",signal:AbortSignal.timeout(60000),headers:{Authorization:"Bearer "+process.env.OPENROUTER_API_KEY,"Content-Type":"application/json","HTTP-Referer":ORIGIN,"X-Title":"Sovet Trekh"},body:JSON.stringify({model:process.env.OPENROUTER_MODEL||"openrouter/free",messages:[{role:"system",content:SYSTEM},{role:"user",content:prompt}],max_tokens:450,temperature:0.65})});
-  const d=await providerJson(r,"OpenRouter"); const m=d.choices?.[0]?.message||{}; const t=typeof m.content==="string"?m.content:Array.isArray(m.content)?m.content.map(x=>x.text||"").join("\n"):m.reasoning; if(!t?.trim()) throw new Error("OpenRouter вернул пустую реплику"); return t.trim();
+async function deepseek(prompt) {
+  if (!process.env.DEEPSEEK_API_KEY) throw new Error("Не настроен DEEPSEEK_API_KEY на сервере.");
+  const r = await fetch("https://api.deepseek.com/chat/completions", {
+    method: "POST",
+    signal: AbortSignal.timeout(60000),
+    headers: { Authorization: "Bearer " + process.env.DEEPSEEK_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.DEEPSEEK_MODEL || "deepseek-flash",
+      thinking: { type: "disabled" },
+      messages: [
+        { role: "system", content: SYSTEM + " ВАЖНО: отвечай исключительно на русском языке. Не переходи на английский, даже если предыдущие реплики содержат английский." },
+        { role: "user", content: prompt }
+      ],
+      max_tokens: 450,
+      temperature: 0.65
+    })
+  });
+  const d = await providerJson(r, "DeepSeek");
+  const t = d.choices?.[0]?.message?.content;
+  if (!t?.trim()) throw new Error("DeepSeek вернул пустую реплику");
+  return t.trim();
 }
 function owner(req) { const t=String(req.headers["x-owner-token"]||""); if(!/^[0-9a-f-]{36}$/i.test(t)) throw new Error("Нет идентификатора владельца."); return t; }
 async function ownedDiscussion(id, token) {
