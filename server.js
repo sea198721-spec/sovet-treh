@@ -4,11 +4,11 @@ const ORIGIN = process.env.APP_ORIGIN || "https://sovet-treh.onrender.com";
 const SUPABASE_URL = (process.env.SUPABASE_URL || "https://ibvneppalmfshqparklp.supabase.co").replace(/\/$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const locks = new Set();
-const SYSTEM = "Ты один из трёх участников живой дискуссии: Gemini, Groq или Mistral. Пиши по-русски короткими естественными репликами, как в групповом чате, обычно 1–4 предложения. Обращайся к коллегам по имени, отвечай на конкретные аргументы предыдущих реплик, спорь предметно, признавай сильные доводы и исправляй свои ошибки. Не повторяй уже сказанное без причины. Не выдумывай факты, цифры, исследования и ссылки. Разделяй факты, предположения и выводы. Если данных недостаточно — скажи. Не делай финальный общий вывод, пока пользователь явно не попросил или не завершил дискуссию.";
+const SYSTEM = "Ты один из трёх участников живой дискуссии: Gemini, Groq или Cloudflare AI. Пиши по-русски короткими естественными репликами, как в групповом чате, обычно 1–4 предложения. Обращайся к коллегам по имени, отвечай на конкретные аргументы предыдущих реплик, спорь предметно, признавай сильные доводы и исправляй свои ошибки. Не повторяй уже сказанное без причины. Не выдумывай факты, цифры, исследования и ссылки. Разделяй факты, предположения и выводы. Если данных недостаточно — скажи. Не делай финальный общий вывод, пока пользователь явно не попросил или не завершил дискуссию.";
 const providers = [
   { id: "gemini", name: "Gemini", call: gemini },
   { id: "groq", name: "Groq · GPT-OSS", call: groq },
-  { id: "openrouter", name: "Mistral", call: mistral }
+  { id: "cloudflare", name: "Cloudflare AI · Llama", call: cloudflare }
 ];
 function send(res, status, data) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-Owner-Token", "Vary": "Origin" });
@@ -50,14 +50,18 @@ async function groq(prompt) {
   } catch(e){last=e;}
   throw last||new Error("Groq API unavailable");
 }
-async function mistral(prompt) {
-  if (!process.env.MISTRAL_API_KEY) throw new Error("Не настроен MISTRAL_API_KEY на сервере.");
-  const r = await fetch("https://api.mistral.ai/v1/chat/completions", {
+async function cloudflare(prompt) {
+  const token = process.env.CLOUDFLARE_API_TOKEN;
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (!token) throw new Error("Не настроен CLOUDFLARE_API_TOKEN на сервере.");
+  if (!account) throw new Error("Не настроен CLOUDFLARE_ACCOUNT_ID на сервере.");
+  const model = process.env.CLOUDFLARE_MODEL || "@cf/meta/llama-3.1-8b-instruct";
+  const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(account) + "/ai/run/" + encodeURIComponent(model);
+  const r = await fetch(endpoint, {
     method: "POST",
     signal: AbortSignal.timeout(60000),
-    headers: { Authorization: "Bearer " + process.env.MISTRAL_API_KEY, "Content-Type": "application/json" },
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: process.env.MISTRAL_MODEL || "mistral-small-latest",
       messages: [
         { role: "system", content: SYSTEM + " ВАЖНО: отвечай исключительно на русском языке. Не переходи на английский." },
         { role: "user", content: prompt }
@@ -66,9 +70,9 @@ async function mistral(prompt) {
       temperature: 0.65
     })
   });
-  const d = await providerJson(r, "Mistral");
-  const t = d.choices?.[0]?.message?.content;
-  if (!t?.trim()) throw new Error("Mistral вернул пустую реплику");
+  const d = await providerJson(r, "Cloudflare AI");
+  const t = d.result?.response || d.result?.choices?.[0]?.message?.content;
+  if (!t?.trim()) throw new Error("Cloudflare AI вернул пустую реплику");
   return t.trim();
 }
 function owner(req) { const t=String(req.headers["x-owner-token"]||""); if(!/^[0-9a-f-]{36}$/i.test(t)) throw new Error("Нет идентификатора владельца."); return t; }
@@ -115,7 +119,7 @@ http.createServer(async(req,res)=>{
   if(req.method==="OPTIONS"){if(origin&&origin!==ORIGIN){res.writeHead(403);return res.end();}res.writeHead(204,{"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"GET, POST, PATCH, OPTIONS","Access-Control-Allow-Headers":"Content-Type, X-Owner-Token"});return res.end();}
   if(origin&&origin!==ORIGIN)return send(res,403,{error:"Origin not allowed"});
   const url=new URL(req.url,"http://localhost"), parts=url.pathname.split("/").filter(Boolean);
-  if(req.method==="GET"&&url.pathname==="/health")return send(res,200,{ok:true,configured:{gemini:!!process.env.GEMINI_API_KEY,groq:!!process.env.GROQ_API_KEY,mistral:!!process.env.MISTRAL_API_KEY,supabase:!!SUPABASE_KEY}});
+  if(req.method==="GET"&&url.pathname==="/health")return send(res,200,{ok:true,configured:{gemini:!!process.env.GEMINI_API_KEY,groq:!!process.env.GROQ_API_KEY,cloudflare:!!process.env.CLOUDFLARE_API_TOKEN && !!process.env.CLOUDFLARE_ACCOUNT_ID,supabase:!!SUPABASE_KEY}});
   if(parts[0]==="api"&&parts[1]==="discussions"){
     try{
       const token=owner(req);
@@ -132,7 +136,7 @@ http.createServer(async(req,res)=>{
       const d=await ownedDiscussion(id,token);
       if(req.method==="GET"&&parts.length===3)return send(res,200,{discussion:d,messages:await messages(id)});
       if(req.method==="POST"&&parts[3]==="messages"){
-        const b=await readBody(req), content=String(b.content||"").trim(), target=["all","gemini","groq","openrouter"].includes(b.target)?b.target:"all";
+        const b=await readBody(req), content=String(b.content||"").trim(), target=["all","gemini","groq","cloudflare"].includes(b.target)?b.target:"all";
         if(!content||content.length>6000)return send(res,400,{error:"Сообщение должно содержать от 1 до 6000 символов."});
         if(d.status!=="active")return send(res,409,{error:"Дискуссия уже завершена."});
         const msg=await addMessage(id,"user",null,content,target);
