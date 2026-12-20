@@ -1,65 +1,22 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#080b12">
-  <meta name="description" content="Совет трёх — независимый разбор вопросов тремя ИИ-моделями.">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/styles.css">
-  <title>Совет трёх</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080b12"><meta name="description" content="Совет трёх — живая дискуссия трёх независимых ИИ.">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="stylesheet" href="/styles.css">
+<title>Совет трёх — живой чат</title>
 </head>
-<body>
-  <div class="shell">
-    <header class="topbar">
-      <a class="brand" href="/" aria-label="Совет трёх">
-        <span class="brand-mark">3</span>
-        <span><b>СОВЕТ ТРЁХ</b><small>Три взгляда. Один взвешенный вывод.</small></span>
-      </a>
-      <button id="historyToggle" class="icon-btn" aria-label="История">◷</button>
-    </header>
-    <main>
-      <section class="intro">
-        <div class="eyebrow"><span class="pulse"></span> НЕЗАВИСИМАЯ AI-ДИСКУССИЯ</div>
-        <h1>Разберём вопрос<br><em>с трёх сторон.</em></h1>
-        <p>Gemini, Groq и OpenRouter сначала формируют собственные ответы, затем проверяют аргументы друг друга. Итог — с разногласиями и уровнем уверенности.</p>
-      </section>
-      <section class="composer panel">
-        <label for="question">ТВОЙ ВОПРОС</label>
-        <textarea id="question" rows="5" maxlength="6000" placeholder="Опиши ситуацию или задай вопрос. Чем больше важных деталей, тем точнее разбор."></textarea>
-        <div class="composer-foot">
-          <span id="charCount">0 / 6000</span>
-          <div class="mode-switch" role="group" aria-label="Режим дискуссии">
-            <button class="mode active" data-mode="quick" type="button">Быстрый</button>
-            <button class="mode" data-mode="deep" type="button">Глубокий</button>
-          </div>
-        </div>
-        <button id="startBtn" class="primary-btn"><span>Запустить совет</span><span>↗</span></button>
-        <p class="hint">Быстрый режим — независимые ответы и синтез. Глубокий — дополнительно взаимная критика. API-ключи должны быть настроены владельцем сервера.</p>
-      </section>
-      <section id="status" class="status" aria-live="polite" hidden></section>
-      <section id="results" class="results" hidden>
-        <button id="copyAllBtn" class="copy-all-btn" type="button">Копировать весь совет</button>
-        <div class="section-heading"><span>01 / МНЕНИЯ</span><span class="line"></span></div>
-        <div id="opinions" class="opinion-grid"></div>
-        <div id="critiqueBlock" hidden>
-          <div class="section-heading"><span>02 / ВЗАИМНАЯ КРИТИКА</span><span class="line"></span></div>
-          <div id="critiques" class="critique-list"></div>
-        </div>
-        <div class="section-heading"><span>03 / ВЫВОД АРБИТРА</span><span class="line"></span></div>
-        <article id="verdict" class="verdict panel"></article>
-      </section>
-    </main>
-    <footer><span>СОВЕТ ТРЁХ · MVP</span><span>Ответы ИИ могут ошибаться. Проверяй важные факты.</span></footer>
-  </div>
-  <aside id="historyDrawer" class="drawer" hidden>
-    <div class="drawer-head"><b>История на этом устройстве</b><button id="closeHistory" class="icon-btn">×</button></div>
-    <div id="historyItems"></div>
-    <button id="clearHistory" class="text-btn">Очистить историю</button>
-  </aside>
-  <div id="backdrop" class="backdrop" hidden></div>
-  <script src="/app.js" defer></script>
-</body>
-</html>
+<body><div class="shell">
+<header class="topbar"><a class="brand" href="/"><span class="brand-mark">3</span><span><b>СОВЕТ ТРЁХ</b><small>Живая дискуссия трёх ИИ</small></span></a><button id="historyToggle" class="icon-btn" aria-label="История">◷</button></header>
+<main>
+<section class="intro"><div class="eyebrow"><span class="pulse"></span> ГРУППОВОЙ AI-ЧАТ</div><h1>Три модели.<br><em>Один разговор.</em></h1><p>Модели по очереди читают общую переписку, отвечают друг другу и тебе. Можно вмешаться в любой момент.</p></section>
+<section id="newPanel" class="composer panel"><label for="question">ТЕМА ДИСКУССИИ</label><textarea id="question" rows="4" maxlength="6000" placeholder="Задай вопрос или опиши ситуацию, которую нужно обсудить…"></textarea><button id="startBtn" class="primary-btn"><span>Начать дискуссию</span><span>↗</span></button><p class="hint">Дискуссия сохраняется на сервере. Пока приложение открыто, участники продолжают обмениваться репликами.</p></section>
+<section id="status" class="status" aria-live="polite" hidden></section>
+<section id="chatPanel" class="chat-panel" hidden>
+<div class="chat-head panel"><div><div class="tag">ТЕКУЩАЯ ДИСКУССИЯ</div><h2 id="chatTitle"></h2><span id="chatState" class="chat-state">● Идёт обсуждение</span></div><button id="finishBtn" class="finish-btn">Закончить дискуссию</button></div>
+<div id="messages" class="messages panel" aria-live="polite"></div>
+<div class="chat-compose panel"><div class="target-row"><label for="target">Кому адресовано</label><select id="target"><option value="all">Всем участникам</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option></select></div><textarea id="reply" rows="2" maxlength="6000" placeholder="Твоя реплика…"></textarea><button id="sendBtn" class="primary-btn"><span>Отправить в дискуссию</span><span>↗</span></button></div>
+</section>
+</main><footer><span>СОВЕТ ТРЁХ · ЖИВОЙ ЧАТ</span><span>Ответы ИИ могут ошибаться. Проверяй важные факты.</span></footer></div>
+<aside id="historyDrawer" class="drawer" hidden><div class="drawer-head"><b>История дискуссий</b><button id="closeHistory" class="icon-btn">×</button></div><div id="historyItems"></div></aside><div id="backdrop" class="backdrop" hidden></div>
+<script src="/app.js" defer></script></body></html>
