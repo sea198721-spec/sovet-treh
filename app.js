@@ -1,134 +1,25 @@
-const $ = selector => document.querySelector(selector);
-const API_BASE = "https://sovet-treh-api.onrender.com";
-let mode = "quick", busy = false, currentData = null;
-const question = $("#question"), statusBox = $("#status"), results = $("#results");
-question.addEventListener("input", () => $("#charCount").textContent = question.value.length + " / 6000");
-document.querySelectorAll(".mode").forEach(button => button.addEventListener("click", () => {
-  mode = button.dataset.mode;
-  document.querySelectorAll(".mode").forEach(item => item.classList.toggle("active", item === button));
-}));
-function showStatus(message, error = false) {
-  statusBox.hidden = false;
-  statusBox.textContent = message;
-  statusBox.classList.toggle("error", error);
-}
-function escapeHTML(value = "") {
-  return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
-}
-function renderText(value = "") {
-  return escapeHTML(value).replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
-}
-function saveHistory(item) {
-  try {
-    const all = JSON.parse(localStorage.getItem("sovet-history") || "[]");
-    all.unshift(item);
-    localStorage.setItem("sovet-history", JSON.stringify(all.slice(0, 30)));
-  } catch { showStatus("Ответ получен, но сохранить историю на устройстве не удалось.", true); }
-}
-function renderHistory() {
-  let all = [];
-  try { all = JSON.parse(localStorage.getItem("sovet-history") || "[]"); } catch {}
-  $("#historyItems").innerHTML = all.length ? all.map((item, index) =>
-    '<div class="history-entry" data-i="' + index + '">' + escapeHTML(item.question.slice(0, 100)) +
-    '<small>' + new Date(item.date).toLocaleString() + " · " + (item.mode === "deep" ? "Глубокий" : "Быстрый") + "</small></div>"
-  ).join("") : '<p class="hint">Пока нет сохранённых дискуссий.</p>';
-  $("#historyItems").querySelectorAll(".history-entry").forEach(element => element.addEventListener("click", () => {
-    const item = all[Number(element.dataset.i)];
-    question.value = item.question;
-    $("#charCount").textContent = item.question.length + " / 6000";
-    renderResult(item.data);
-    closeHistory();
-  }));
-}
-function renderResult(data) {
-  currentData = data;
-  results.hidden = false;
-  $("#opinions").innerHTML = (data.opinions || []).map(opinion =>
-    '<article class="opinion panel"><div class="card-head"><div><div class="tag">НЕЗАВИСИМОЕ МНЕНИЕ</div><h3>' + escapeHTML(opinion.name) +
-    '</h3></div><button class="copy-btn" type="button" data-copy-type="opinion" data-copy-index="' + (data.opinions || []).indexOf(opinion) + '">Копировать</button></div><p>' + renderText(opinion.text) + "</p></article>"
-  ).join("");
-  const critiqueBlock = $("#critiqueBlock");
-  critiqueBlock.hidden = !(data.critiques && data.critiques.length);
-  $("#critiques").innerHTML = (data.critiques || []).map(critique =>
-    '<article class="critique panel"><div class="card-head"><div class="tag">' + escapeHTML(critique.name) + '</div><button class="copy-btn" type="button" data-copy-type="critique" data-copy-index="' + (data.critiques || []).indexOf(critique) + '">Копировать</button></div><p>' + renderText(critique.text) + "</p></article>"
-  ).join("");
-  $("#verdict").innerHTML = '<div class="card-head"><h2>Общий вывод</h2><button class="copy-btn" type="button" data-copy-type="verdict">Копировать</button></div><p>' + renderText(data.verdict || "Вывод не получен.") + "</p>";
-  if (data.partialFailures?.length) {
-    showStatus("Не ответили: " + data.partialFailures.join(", ") + ". Остальные ответы сохранены.", true);
-  }
-}
-async function copyText(text, button) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-    } else {
-      const field = document.createElement("textarea");
-      field.value = text;
-      field.style.position = "fixed";
-      field.style.opacity = "0";
-      document.body.appendChild(field);
-      field.select();
-      const ok = document.execCommand("copy");
-      field.remove();
-      if (!ok) throw new Error("copy failed");
-    }
-    const previous = button.textContent;
-    button.textContent = "Скопировано ✓";
-    button.classList.add("copied");
-    setTimeout(() => { button.textContent = previous; button.classList.remove("copied"); }, 1600);
-  } catch {
-    showStatus("Не удалось скопировать автоматически. Выдели текст и скопируй вручную.", true);
-  }
-}
-results.addEventListener("click", event => {
-  const button = event.target.closest("[data-copy-type]");
-  if (!button || !currentData) return;
-  const type = button.dataset.copyType;
-  const index = Number(button.dataset.copyIndex);
-  let text = "";
-  if (type === "opinion") text = currentData.opinions?.[index]?.name + "\n\n" + currentData.opinions?.[index]?.text;
-  if (type === "critique") text = currentData.critiques?.[index]?.name + "\n\n" + currentData.critiques?.[index]?.text;
-  if (type === "verdict") text = "Общий вывод\n\n" + currentData.verdict;
-  copyText(text, button);
-});
-
-$("#startBtn").addEventListener("click", async () => {
-  if (busy) return;
-  const text = question.value.trim();
-  if (text.length < 8) { showStatus("Добавь более подробный вопрос — хотя бы 8 символов.", true); return; }
-  busy = true;
-  $("#startBtn").disabled = true;
-  results.hidden = true;
-  showStatus(mode === "deep" ? "Три модели готовят ответы и взаимную критику…" : "Три модели готовят независимые ответы…");
-  try {
-    const response = await fetch(API_BASE + "/api/council", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: text, mode })
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Не удалось получить ответ от сервера.");
-    renderResult(data);
-    saveHistory({ question: text, mode, date: new Date().toISOString(), data });
-    if (!data.partialFailures?.length) showStatus("Дискуссия завершена. Проверь аргументы и источники перед важным решением.");
-  } catch (error) {
-    showStatus(error.message + " Если сервер только проснулся, повтори попытку через минуту.", true);
-  } finally {
-    busy = false;
-    $("#startBtn").disabled = false;
-  }
-});
-function openHistory() { $("#historyDrawer").hidden = false; $("#backdrop").hidden = false; renderHistory(); }
-function closeHistory() { $("#historyDrawer").hidden = true; $("#backdrop").hidden = true; }
-$("#copyAllBtn").addEventListener("click", event => {
-  if (!currentData) return;
-  const parts = [];
-  (currentData.opinions || []).forEach(x => parts.push(x.name + "\n\n" + x.text));
-  (currentData.critiques || []).forEach(x => parts.push(x.name + "\n\n" + x.text));
-  parts.push("ОБЩИЙ ВЫВОД\n\n" + (currentData.verdict || ""));
-  copyText(parts.join("\n\n--------------------\n\n"), event.currentTarget);
-});
-$("#historyToggle").addEventListener("click", openHistory);
-$("#closeHistory").addEventListener("click", closeHistory);
-$("#backdrop").addEventListener("click", closeHistory);
-$("#clearHistory").addEventListener("click", () => { localStorage.removeItem("sovet-history"); renderHistory(); });
-if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(registration => registration.update()).catch(() => {}));
+const $=s=>document.querySelector(s);
+const API="https://sovet-treh-api.onrender.com";
+let owner=localStorage.getItem("sovet-owner-token");
+if(!owner){owner=crypto.randomUUID();localStorage.setItem("sovet-owner-token",owner);}
+let activeId=null, pollTimer=null, stepping=false, finished=false, lastCount=0;
+const headers={"Content-Type":"application/json","X-Owner-Token":owner};
+function status(msg,error=false){const el=$("#status");el.hidden=false;el.textContent=msg;el.classList.toggle("error",error);}
+async function request(path,options={}){const r=await fetch(API+path,{...options,headers:{...headers,...options.headers}});let d={};try{d=await r.json();}catch{}if(!r.ok)throw new Error(d.error||"Ошибка сервера "+r.status);return d;}
+function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function drawMessages(items){const box=$("#messages");box.innerHTML=items.map(m=>{const user=m.role==="user";const who=user?"Ты":(m.model||"Участник");const directed=user&&m.target&&m.target!=="all"?" · "+({gemini:"Gemini",groq:"Groq",openrouter:"OpenRouter"}[m.target]):"";return '<article class="chat-message '+(user?"from-user":"from-ai")+'"><div class="message-meta"><b>'+esc(who+directed)+'</b><time>'+new Date(m.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+'</time></div><p>'+esc(m.content)+'</p></article>';}).join("");if(items.length!==lastCount){box.scrollTop=box.scrollHeight;lastCount=items.length;}}
+async function loadDiscussion(){if(!activeId)return;const d=await request("/api/discussions/"+activeId);drawMessages(d.messages||[]);if(d.discussion.status!=="active"){finished=true;$("#chatState").textContent="● Дискуссия завершена";$("#finishBtn").disabled=true;stopPolling();}}
+function stopPolling(){if(pollTimer)clearTimeout(pollTimer);pollTimer=null;}
+async function poll(){if(!activeId||finished||stepping||document.hidden)return;stepping=true;try{await request("/api/discussions/"+activeId+"/step",{method:"POST",body:"{}"});await loadDiscussion();}catch(e){status(e.message,true);stopPolling();}finally{stepping=false;}if(activeId&&!finished&&!document.hidden)pollTimer=setTimeout(poll,1800);}
+function startPolling(){stopPolling();if(activeId&&!finished&&!document.hidden)poll();}
+async function openDiscussion(discussion,messages){activeId=discussion.id;finished=discussion.status!=="active";$("#newPanel").hidden=true;$("#chatPanel").hidden=false;$("#chatTitle").textContent=discussion.title;$("#chatState").textContent=finished?"● Дискуссия завершена":"● Идёт обсуждение";$("#finishBtn").disabled=finished;drawMessages(messages||[]);$("#status").hidden=true;if(!finished)startPolling();}
+$("#startBtn").addEventListener("click",async()=>{const q=$("#question").value.trim();if(q.length<8){status("Напиши вопрос подробнее — минимум 8 символов.",true);return;}$("#startBtn").disabled=true;status("Создаю дискуссию…");try{const d=await request("/api/discussions",{method:"POST",body:JSON.stringify({question:q})});await openDiscussion(d.discussion,d.messages);status("Дискуссия началась.");}catch(e){status(e.message,true);}finally{$("#startBtn").disabled=false;}});
+$("#sendBtn").addEventListener("click",async()=>{const input=$("#reply"),content=input.value.trim();if(!content||!activeId)return;$("#sendBtn").disabled=true;try{await request("/api/discussions/"+activeId+"/messages",{method:"POST",body:JSON.stringify({content,target:$("#target").value})});input.value="";await loadDiscussion();startPolling();}catch(e){status(e.message,true);}finally{$("#sendBtn").disabled=false;}});
+$("#reply").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#sendBtn").click();}});
+$("#finishBtn").addEventListener("click",async()=>{if(!activeId||finished)return;if(!confirm("Завершить дискуссию? Участники перестанут отвечать."))return;$("#finishBtn").disabled=true;try{await request("/api/discussions/"+activeId+"/finish",{method:"POST",body:"{}"});finished=true;stopPolling();$("#chatState").textContent="● Дискуссия завершена";status("Дискуссия завершена. Вся переписка сохранена.");}catch(e){$("#finishBtn").disabled=false;status(e.message,true);}});
+async function showHistory(){try{const d=await request("/api/discussions");$("#historyItems").innerHTML=(d.discussions||[]).map(x=>'<button class="history-entry" data-id="'+esc(x.id)+'">'+esc(x.title)+'<small>'+new Date(x.updated_at).toLocaleString()+" · "+(x.status==="active"?"Идёт":"Завершена")+"</small></button>").join("")||'<p class="hint">История пока пуста.</p>';$("#historyItems").querySelectorAll("[data-id]").forEach(b=>b.addEventListener("click",async()=>{try{const d=await request("/api/discussions/"+b.dataset.id);await openDiscussion(d.discussion,d.messages);closeHistory();}catch(e){status(e.message,true);}}));$("#historyDrawer").hidden=false;$("#backdrop").hidden=false;}catch(e){status(e.message,true);}}
+function closeHistory(){$("#historyDrawer").hidden=true;$("#backdrop").hidden=true;}
+$("#historyToggle").addEventListener("click",showHistory);$("#closeHistory").addEventListener("click",closeHistory);$("#backdrop").addEventListener("click",closeHistory);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&activeId&&!finished){loadDiscussion().then(startPolling).catch(e=>status(e.message,true));}});
+(async()=>{try{const d=await request("/api/discussions");const active=(d.discussions||[]).find(x=>x.status==="active");if(active){const full=await request("/api/discussions/"+active.id);await openDiscussion(full.discussion,full.messages);}}catch(e){status(e.message,true);}})();
+if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{}));
