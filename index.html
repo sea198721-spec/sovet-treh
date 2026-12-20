@@ -13,7 +13,7 @@
 <section id="newPanel" class="composer panel"><label for="question">ТЕМА ДИСКУССИИ</label><textarea id="question" rows="4" maxlength="6000" placeholder="Задай вопрос или опиши ситуацию, которую нужно обсудить…"></textarea><button id="startBtn" class="primary-btn"><span>Начать дискуссию</span><span>↗</span></button><p class="hint">Дискуссия сохраняется на сервере. Пока приложение открыто, участники продолжают обмениваться репликами.</p></section>
 <section id="status" class="status" aria-live="polite" hidden></section>
 <section id="chatPanel" class="chat-panel" hidden>
-<div class="chat-head panel"><div><div class="tag">ТЕКУЩАЯ ДИСКУССИЯ</div><h2 id="chatTitle"></h2><span id="chatState" class="chat-state">● Идёт обсуждение</span></div><button id="finishBtn" class="finish-btn">Закончить дискуссию</button></div>
+<div class="chat-head panel"><div><div class="tag">ТЕКУЩАЯ ДИСКУССИЯ</div><h2 id="chatTitle"></h2><span id="chatState" class="chat-state">● Идёт обсуждение</span></div><div class="chat-actions"><button id="pauseBtn" class="pause-btn" type="button">Пауза</button><button id="finishBtn" class="finish-btn">Закончить дискуссию</button></div></div>
 <div id="messages" class="messages panel" aria-live="polite"></div>
 <div class="chat-compose panel"><div class="target-row"><label for="target">Кому адресовано</label><select id="target"><option value="all">Всем участникам</option><option value="gemini">Gemini</option><option value="groq">Groq</option></select></div><textarea id="reply" rows="2" maxlength="6000" placeholder="Твоя реплика…"></textarea><button id="sendBtn" class="primary-btn"><span>Отправить в дискуссию</span><span>↗</span></button></div>
 </section>
